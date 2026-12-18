@@ -44,11 +44,14 @@ var CommandIssue = Command{
 				return fmt.Errorf("invalid issue ID: %s", args[0])
 			}
 
-			if len(args) != 1 {
-				return fmt.Errorf("usage: redm issue <issue-id>")
+			switch {
+			case len(args) == 1:
+				return showIssue(s, issueID)
+			case len(args) == 2 && args[1] == "update":
+				return runIssueUpdate(s, issueID)
+			default:
+				return fmt.Errorf("usage: redm issue [<issue-id> [update]]")
 			}
-
-			return showIssue(s, issueID)
 		}
 	},
 }

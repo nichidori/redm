@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"reflect"
@@ -20,125 +19,95 @@ type updateFieldHandlers struct {
 	projects []redmineapi.Project
 }
 
-var CommandUpdate = Command{
-	Name:        "update",
-	Description: "Update an issue",
-	Setup: func(fs *flag.FlagSet, s *state) func() error {
-		return func() error {
-			if s.config == nil {
-				return fmt.Errorf("not logged in")
-			}
+func runIssueUpdate(s *state, issueID int) error {
+	issue, err := s.client.GetIssue(context.Background(), issueID)
+	if err != nil {
+		return fmt.Errorf("failed to fetch issue: %w", err)
+	}
 
-			args := fs.Args()
-			if len(args) < 1 {
-				return fmt.Errorf("usage: redm update <issue-id>")
-			}
+	projectsResp, err := s.client.GetProjects(context.Background(), 0, 100)
+	if err != nil {
+		return fmt.Errorf("failed to fetch projects: %w", err)
+	}
 
-			issueID, err := strconv.Atoi(args[0])
-			if err != nil {
-				return fmt.Errorf("invalid issue ID: %s", args[0])
-			}
-
-			issue, err := s.client.GetIssue(context.Background(), issueID)
-			if err != nil {
-				return fmt.Errorf("failed to fetch issue: %w", err)
-			}
-
-			projectsResp, err := s.client.GetProjects(context.Background(), 0, 100)
-			if err != nil {
-				return fmt.Errorf("failed to fetch projects: %w", err)
-			}
-
-			var proj *redmineapi.Project
-			for i := range projectsResp.Projects {
-				if projectsResp.Projects[i].ID == issue.Project.ID {
-					proj = &projectsResp.Projects[i]
-					break
-				}
-			}
-			if proj == nil {
-				return fmt.Errorf("project not found in fetched list")
-			}
-
-			reader := bufio.NewReader(os.Stdin)
-
-			type field struct {
-				label   string
-				current string
-				update  func(*redmineapi.UpdateIssueRequest, *bufio.Reader) error
-			}
-
-			h := &updateFieldHandlers{client: s.client, issue: issue, project: proj, projects: projectsResp.Projects}
-
-			catName := ""
-			if issue.Category != nil {
-				catName = issue.Category.Name
-			}
-
-			fields := []field{
-				{"Project", issue.Project.Name, h.updateProject},
-			}
-			if len(proj.IssueCategories) > 0 {
-				fields = append(fields, field{"Category", catName, h.updateCategory})
-			}
-			fields = append(fields, []field{
-				{"Tracker", issue.Tracker.Name, h.updateTracker},
-				{"Subject", issue.Subject, h.updateSubject},
-				{"Description", issue.Description, h.updateDescription},
-				{"Start Date", issue.StartDate, h.updateStartDate},
-				{"Due Date", issue.DueDate, h.updateDueDate},
-				{"Status", issue.Status.Name, h.updateStatus},
-				{"Progress", strconv.Itoa(issue.DoneRatio) + "%", h.updateProgress},
-			}...)
-
-			for _, cf := range issue.CustomFields {
-				val := ""
-				if cf.Value != nil {
-					val = fmt.Sprintf("%v", cf.Value)
-				}
-				fields = append(fields, field{
-					cf.Name, val, func(r *redmineapi.UpdateIssueRequest, rd *bufio.Reader) error {
-						fmt.Print("New value: ")
-						v, err := rd.ReadString('\n')
-						if err != nil {
-							return err
-						}
-						v = strings.TrimSpace(v)
-						if v == "" {
-							return nil
-						}
-						r.CustomFields = []redmineapi.CustomField{{ID: cf.ID, Value: v}}
-						return nil
-					},
-				})
-			}
-
-			selected, err := SelectOption(reader, "field to update", fields, func(f field) string {
-				return FixLength(f.label, 16) + " : " + AlignMultiline(f.current, 16+3)
-			})
-			if err != nil {
-				return err
-			}
-			fmt.Println()
-
-			req := &redmineapi.UpdateIssueRequest{}
-			if err := selected.update(req, reader); err != nil {
-				return err
-			}
-
-			if reflect.DeepEqual(*req, redmineapi.UpdateIssueRequest{}) {
-				fmt.Println("No changes")
-				return nil
-			}
-
-			if err := s.client.UpdateIssue(context.Background(), issueID, req); err != nil {
-				return fmt.Errorf("failed to update issue: %w", err)
-			}
-
-			fmt.Printf("Issue #%d updated\n", issueID)
-			return nil
+	var proj *redmineapi.Project
+	for i := range projectsResp.Projects {
+		if projectsResp.Projects[i].ID == issue.Project.ID {
+			proj = &projectsResp.Projects[i]
+			break
 		}
-	},
+	}
+	if proj == nil {
+		return fmt.Errorf("project not found in fetched list")
+	}
+
+	reader := bufio.NewReader(os.Stdin)
+
+	type field struct {
+		label  string
+		update func(*redmineapi.UpdateIssueRequest, *bufio.Reader) error
+	}
+
+	h := &updateFieldHandlers{client: s.client, issue: issue, project: proj, projects: projectsResp.Projects}
+
+	fields := []field{
+		{"Project", h.updateProject},
+	}
+	if len(proj.IssueCategories) > 0 {
+		fields = append(fields, field{"Category", h.updateCategory})
+	}
+	fields = append(fields, []field{
+		{"Tracker", h.updateTracker},
+		{"Subject", h.updateSubject},
+		{"Description", h.updateDescription},
+		{"Start Date", h.updateStartDate},
+		{"Due Date", h.updateDueDate},
+		{"Status", h.updateStatus},
+		{"Progress", h.updateProgress},
+	}...)
+
+	for _, cf := range issue.CustomFields {
+		fields = append(fields, field{
+			cf.Name, func(r *redmineapi.UpdateIssueRequest, rd *bufio.Reader) error {
+				fmt.Print("New value: ")
+				v, err := rd.ReadString('\n')
+				if err != nil {
+					return err
+				}
+				v = strings.TrimSpace(v)
+				if v == "" {
+					return nil
+				}
+				r.CustomFields = []redmineapi.CustomField{{ID: cf.ID, Value: v}}
+				return nil
+			},
+		})
+	}
+
+	selected, err := SelectOption(reader, "field to update", fields, func(f field) string {
+		return f.label
+	})
+	if err != nil {
+		return err
+	}
+	fmt.Println()
+
+	req := &redmineapi.UpdateIssueRequest{}
+	if err := selected.update(req, reader); err != nil {
+		return err
+	}
+
+	if reflect.DeepEqual(*req, redmineapi.UpdateIssueRequest{}) {
+		fmt.Println("No changes")
+		return nil
+	}
+
+	if err := s.client.UpdateIssue(context.Background(), issueID, req); err != nil {
+		return fmt.Errorf("failed to update issue: %w", err)
+	}
+
+	fmt.Printf("Issue #%d updated\n", issueID)
+	return nil
 }
 
 func (h *updateFieldHandlers) updateProject(r *redmineapi.UpdateIssueRequest, rd *bufio.Reader) error {

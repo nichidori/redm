@@ -34,7 +34,6 @@ func main() {
 	cli.Register(CommandProject)
 	cli.Register(CommandIssue)
 	cli.Register(CommandNew)
-	cli.Register(CommandUpdate)
 	cli.Register(CommandVersion)
 
 	if err := cli.Execute(os.Args[1:]); err != nil {
