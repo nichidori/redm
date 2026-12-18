@@ -22,6 +22,7 @@ type state struct {
 type Command struct {
 	Name        string
 	Description string
+	Usage       string
 	Setup       func(fs *flag.FlagSet, s *state) func() error
 }
 
@@ -58,7 +59,11 @@ func (c *CLI) Execute(args []string) error {
 
 	fs := flag.NewFlagSet(cmd.Name, flag.ExitOnError)
 	fs.Usage = func() {
-		fmt.Fprintf(os.Stderr, "Usage: %s %s [options]\n\n", c.Name, cmd.Name)
+		usage := cmd.Usage
+		if usage == "" {
+			usage = fmt.Sprintf("%s %s [options]", c.Name, cmd.Name)
+		}
+		fmt.Fprintf(os.Stderr, "Usage: %s\n\n", usage)
 		fmt.Fprintf(os.Stderr, "%s\n\nOptions:\n", cmd.Description)
 		fs.PrintDefaults()
 	}

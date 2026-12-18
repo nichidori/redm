@@ -16,6 +16,7 @@ const issuePageSize = 25
 var CommandIssue = Command{
 	Name:        "issue",
 	Description: "List, show, or update issues",
+	Usage:       "redm issue [options]\n       redm issue <id>\n       redm issue <id> update",
 	Setup: func(fs *flag.FlagSet, s *state) func() error {
 		var (
 			project      string
