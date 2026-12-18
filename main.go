@@ -33,7 +33,6 @@ func main() {
 	cli.Register(CommandUser)
 	cli.Register(CommandProject)
 	cli.Register(CommandIssue)
-	cli.Register(CommandNew)
 	cli.Register(CommandVersion)
 
 	if err := cli.Execute(os.Args[1:]); err != nil {
