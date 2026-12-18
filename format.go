@@ -39,6 +39,27 @@ func AlignMultiline(value string, indent int) string {
 	return strings.Join(lines, "\n")
 }
 
+// Field is a label/value pair for aligned output.
+type Field struct {
+	Label string
+	Value string
+}
+
+// PrintFields prints label/value pairs with aligned values. Multiline values
+// are indented so they stay aligned with the first line.
+func PrintFields(fields []Field) {
+	width := 0
+	for _, f := range fields {
+		if n := utf8.RuneCountInString(f.Label); n > width {
+			width = n
+		}
+	}
+
+	for _, f := range fields {
+		fmt.Printf("%s : %s\n", FixLength(f.Label, width), AlignMultiline(f.Value, width+3))
+	}
+}
+
 const progressBarWidth = 10
 
 func FormatProgressBar(percent int) string {
